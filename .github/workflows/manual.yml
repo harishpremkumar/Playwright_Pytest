@@ -10,9 +10,22 @@ on:
 
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
 jobs:
   automation:
     runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout Repository
@@ -28,7 +41,7 @@ jobs:
           pip install pytest pytest-playwright allure-pytest
           playwright install --with-deps chromium
 
-      - name: Execute Playwright Test
+      - name: Execute Playwright Tests
         id: test
         continue-on-error: true
         run: python test_saucedemo.py
@@ -40,7 +53,7 @@ jobs:
           sudo apt-get install -y default-jre
           npm install -g allure-commandline
 
-      - name: Generate HTML Report
+      - name: Generate Allure HTML Report
         if: always()
         run: |
           if [ -d allure-results ]; then
@@ -49,15 +62,17 @@ jobs:
               -o allure-report
           fi
 
-      - name: Upload HTML Report
+      - name: Upload Report Artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-pages-artifact@v3
         with:
-          name: Playwright-Allure-Report
           path: allure-report/
-          if-no-files-found: warn
-          retention-days: 30
 
-      - name: Set Final Job Status
+      - name: Deploy Report to GitHub Pages
+        id: deployment
+        if: always()
+        uses: actions/deploy-pages@v4
+
+      - name: Fail Workflow If Tests Failed
         if: always() && steps.test.outcome == 'failure'
         run: exit 1

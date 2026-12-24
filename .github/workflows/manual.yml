@@ -1,108 +1,63 @@
-name: Playwright Python Automation
 
-# ---------------------------------------------------
-# Trigger workflow
-# ---------------------------------------------------
+name: Playwright Automation
 
 on:
-
-  # Run on push to main branch
   push:
-    branches:
-      - main
+    branches: [main]
 
-  # Run on pull request
   pull_request:
-    branches:
-      - main
+    branches: [main]
 
-  # Manual trigger from GitHub Actions UI
   workflow_dispatch:
 
-# ---------------------------------------------------
-# Jobs
-# ---------------------------------------------------
-
 jobs:
-
-  playwright-python-tests:
-
+  automation:
     runs-on: ubuntu-latest
 
-    strategy:
-      fail-fast: false
-
-      # Run test on multiple browsers
-      matrix:
-          # If we cross browser testing mention as list format
-        browser: [chromium]
-
     steps:
-
-      # -------------------------------------------------
-      # Checkout repository code
-      # -------------------------------------------------
-
       - name: Checkout Repository
         uses: actions/checkout@v4
-
-      # -------------------------------------------------
-      # Setup Python
-      # -------------------------------------------------
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
-      # -------------------------------------------------
-      # Cache pip dependencies
-      # -------------------------------------------------
-
-      - name: Cache pip packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
-
-      # -------------------------------------------------
-      # Install dependencies
-      # -------------------------------------------------
-
-      - name: Install Python Dependencies
+      - name: Install Dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install pytest pytest-playwright allure-pytest
+          playwright install --with-deps chromium
 
-      # -------------------------------------------------
-      # Install Playwright Browsers
-      # -------------------------------------------------
+      - name: Execute Playwright Test
+        id: test
+        continue-on-error: true
+        run: python test_saucedemo.py
 
-      - name: Install Playwright Browsers
+      - name: Install Allure
+        if: always()
         run: |
-          playwright install --with-deps
+          sudo apt-get update
+          sudo apt-get install -y default-jre
+          npm install -g allure-commandline
 
-      # -------------------------------------------------
-      # Run Playwright Tests
-      # -------------------------------------------------
-
-      - name: Run Playwright Tests
+      - name: Generate HTML Report
+        if: always()
         run: |
-          pytest \
-            --html=report.html
+          if [ -d allure-results ]; then
+            allure generate allure-results \
+              --clean \
+              -o allure-report
+          fi
 
-      # -------------------------------------------------
-      # Upload reports if failed
-      # -------------------------------------------------
-
-      - name: Upload Test Reports
+      - name: Upload HTML Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-${{ matrix.browser }}
-          path: |
-            report.html
-            test-results/
-            *.png
+          name: Playwright-Allure-Report
+          path: allure-report/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Set Final Job Status
+        if: always() && steps.test.outcome == 'failure'
+        run: exit 1
